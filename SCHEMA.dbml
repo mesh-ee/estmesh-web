@@ -1,0 +1,205 @@
+Enum NODE_ROLE {
+ CLIENT
+ CLIENT_MUTE
+ CLIENT_BASE
+ CLIENT_HIDDEN
+ ROUTER
+ ROUTER_LATE
+ REPEATER
+ TRACKER
+ SENSOR
+ TAK
+ TAK_TRACKER
+ LOST_AND_FOUND
+}
+
+Table user {
+ id int [primary key, unique]
+ username varchar(255) [unique]
+ email varchar(255) [null]
+ discord_id varchar(255)
+ profile_pic varchar(512) [null]
+ created_at timestamp [default: `now()`]
+ discord_roles json [null]
+}
+
+Table node {
+ id int [primary key, unique]
+ user_id int [null]
+ long_id bigint [unique]
+ short_id varchar [unique]
+ long_name varchar [null]
+ short_name varchar [null]
+ role NODE_ROLE [null]
+ hw_model varchar [null]
+ unmessagable bool [default: false]
+ hop_limit int [null]
+ public_key varchar [null]
+ pictures json [null, note: 'Array of picture URLs, max 3']
+ layout_components json [null, note: 'Array of component IDs for drag-and-drop layout']
+ layout_description text [null, note: 'Markdown description for node page']
+ updated_at timestamp [default: `now()`]
+ created_at timestamp [default: `now()`]
+
+ Indexes {
+   (role)
+   (created_at)
+   (user_id)
+   (hw_model)
+ }
+}
+
+Table messages {
+ id int [primary key, increment, unique]
+ node_id int [not null]
+ to_node int [null]
+ text varchar [not null]
+ packet_id bigint [null, unique]
+}
+
+Table position {
+ id int [primary key, increment, unique]
+ node_id int [not null]
+ latitude double
+ longitude double
+ altitude int [null]
+ source varchar [null]
+ sats int [null]
+ packet_id bigint [null, unique]
+
+ Indexes {
+   (node_id)
+   (latitude, longitude)
+ }
+}
+
+Table telemetry {
+ id int [primary key, increment, unique]
+ node_id int [not null]
+ created_at timestamp [default: `now()`]
+ packet_id bigint [null, unique]
+
+ Indexes {
+   (node_id)
+   (created_at)
+   (node_id, created_at)
+ }
+}
+
+Table rx {
+ id int [primary key, increment, unique]
+ node_id int [not null]
+ rssi int [not null]
+ port int [not null]
+ snr int [not null]
+ hop_start int [not null]
+ via_mqtt bool [default: false]
+ rx_time bigint [not null]
+ packet_id bigint [null, note: 'Meshtastic packet ID; multiple rx rows share the same packet_id when received by different instances']
+ receiver_long_id bigint [null, note: 'Meshtastic numeric node ID of the receiving instance (MY_NODE_ID)']
+ position_id int [null]
+ telemetry_id int [null]
+ message_id int [null]
+
+ Indexes {
+   (node_id)
+   (port)
+   (node_id, port)
+   (rx_time)
+   (packet_id)
+ }
+}
+
+Table device_metrics {
+ id int [primary key, increment, unique]
+ telemetry_id int [not null, unique]
+ battery_level int [null]
+ voltage int [null]
+ channel_util float [null]
+ air_util float [null]
+ uptime bigint [null]
+
+ Indexes {
+   (telemetry_id)
+ }
+}
+
+Table environment_metrics {
+ id int [primary key, increment, unique]
+ telemetry_id int [not null, unique]
+ temperature float [null]
+ humidity float [null]
+ barometric_pressure float [null]
+ gas_resistance float [null]
+ voltage float [null]
+ current float [null]
+
+ Indexes {
+   (telemetry_id)
+ }
+}
+
+Table local_stats {
+ id int [primary key, increment, unique]
+ telemetry_id int [not null, unique]
+ uptime_seconds bigint [null]
+ channel_utilization float [null]
+ air_util_tx float [null]
+ num_packets_tx int [null]
+ num_packets_rx int [null]
+ num_packets_rx_bad int [null]
+ num_online_nodes int [null]
+ num_total_nodes int [null]
+ num_rx_dupe int [null]
+ num_tx_relay int [null]
+ num_tx_relay_canceled int [null]
+ heap_total_bytes int [null]
+ heap_free_bytes int [null]
+ num_tx_dropped int [null]
+
+ Indexes {
+   (telemetry_id)
+ }
+}
+
+Table mqtt_requests {
+ id int [primary key, increment, unique]
+ user_id int [not null]
+ node_id int [not null]
+ reason text [not null]
+ city varchar(255) [not null]
+ nearby_nodes int [not null]
+ approved bool [null, note: 'null=pending, true=approved, false=denied']
+ approved_by int [null]
+ created_at timestamp [default: `now()`]
+ updated_at timestamp [default: `now()`]
+
+ Indexes {
+   (user_id)
+   (node_id)
+ }
+}
+
+//// REFERENCES ////
+
+ref user_node: node.user_id > user.id [delete: set null]
+
+ref node_rx: rx.node_id > node.id [delete: cascade]
+ref node_position: position.node_id > node.id [delete: cascade]
+ref node_telemetry: telemetry.node_id > node.id [delete: cascade]
+ref from_node_messages: messages.node_id > node.id [delete: cascade]
+ref to_node_messages: messages.to_node > node.id [delete: cascade]
+
+ref message_rx: rx.message_id > messages.id [delete: cascade]
+ref position_rx: rx.position_id > position.id [delete: cascade]
+ref telemetry_rx: rx.telemetry_id > telemetry.id [delete: cascade]
+
+ref device_telemetry: device_metrics.telemetry_id - telemetry.id [delete: cascade]
+ref environment_telemetry: environment_metrics.telemetry_id - telemetry.id [delete: cascade]
+ref stats_telemetry: local_stats.telemetry_id - telemetry.id [delete: cascade]
+
+ref mqtt_user: mqtt_requests.user_id > user.id [delete: cascade]
+ref mqtt_node: mqtt_requests.node_id > node.id [delete: cascade]
+ref mqtt_approver: mqtt_requests.approved_by > user.id [delete: set null]
+
+

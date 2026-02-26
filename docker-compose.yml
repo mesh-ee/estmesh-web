@@ -1,0 +1,9 @@
+version: '3.8'
+services:
+  estmeshweb:
+    build: .
+    container_name: estmeshweb
+    ports:
+      - "3000:3000"
+
+    restart: unless-stopped
